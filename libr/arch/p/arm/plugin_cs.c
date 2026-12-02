@@ -3797,9 +3797,15 @@ static int analop_esil(RArchSession *as, RAnalOp *op, ut64 addr, const ut8 *buf,
 		break;
 	case ARM_INS_BL:
 	case ARM_INS_BLX:
+#if CS_API_MAJOR > 4
+	case ARM_INS_BLXNS:
+#endif
 		r_strbuf_append (&op->esil, "pc,lr,:=,");
 		/* fallthrough */
 	case ARM_INS_BX:
+#if CS_API_MAJOR > 4
+	case ARM_INS_BXNS:
+#endif
 	case ARM_INS_BXJ:
 	case ARM_INS_B:
 		if (ISREG (0) && REGID (0) == ARM_REG_PC) {
@@ -5193,7 +5199,8 @@ static void anop64(csh handle, RAnalOp *op, cs_insn *insn) {
 	case ARM64_INS_LDNP:
 	case ARM64_INS_LDPSW:
 	case ARM64_INS_LDRH:
-	case ARM64_INS_LDRB:
+	case ARM64_INS_LDRB: {
+		int memop = (insn->id == ARM64_INS_LDP || insn->id == ARM64_INS_LDNP || insn->id == ARM64_INS_LDPSW)? 2: 1;
 		op->type = R_ANAL_OP_TYPE_LOAD;
 		switch (insn->id) {
 		case ARM64_INS_LDRB:
@@ -5244,26 +5251,19 @@ static void anop64(csh handle, RAnalOp *op, cs_insn *insn) {
 			op->sign = true;
 			break;
 		}
-		if ((arm64_reg) REGBASE64(1) == ARM64_REG_X29) {
+		if (ISMEM64 (1) && (arm64_reg) REGBASE64 (1) == ARM64_REG_X29) {
 			op->stackop = R_ANAL_STACK_GET;
 			op->stackptr = 0;
-			op->ptr = MEMDISP64(1);
-		} else {
-			if (ISMEM64 (1)) {
-				// op->type = R_ANAL_OP_TYPE_LEA;
-				op->disp = MEMDISP64 (1);
-				op->refptr = 8;
-			} else if (ISIMM64 (1)) {
-				// op->type = R_ANAL_OP_TYPE_LEA;
-				op->ptr = IMM64 (1);
-				op->refptr = 8;
-			} else {
-				int d = (int)MEMDISP64(1);
-				op->ptr = (d < 0)? -d: d;
-				op->refptr = 4;
-			}
+			op->ptr = MEMDISP64 (1);
+		} else if (ISMEM64 (memop)) {
+			op->disp = MEMDISP64 (memop);
+			op->refptr = 8;
+		} else if (memop == 1 && ISIMM64 (1)) {
+			op->ptr = IMM64 (1);
+			op->refptr = 8;
 		}
 		break;
+	}
 #if CS_API_MAJOR > 4
 	case ARM64_INS_IRG:
 		op->family = R_ANAL_OP_FAMILY_SECURITY;
@@ -5838,6 +5838,9 @@ jmp $$ + 4 + ( [delta] * 2 )
 		op->family = R_ANAL_OP_FAMILY_PRIV;
 		break;
 	case ARM_INS_BLX:
+#if CS_API_MAJOR > 4
+	case ARM_INS_BLXNS:
+#endif
 		op->cycles = 4;
 		if (ISREG(0)) {
 			/* blx reg */
@@ -5889,6 +5892,9 @@ jmp $$ + 4 + ( [delta] * 2 )
 		op->hint.new_bits = as->config->bits;
 		break;
 	case ARM_INS_BX:
+#if CS_API_MAJOR > 4
+	case ARM_INS_BXNS:
+#endif
 	case ARM_INS_BXJ:
 		/* bx reg */
 		op->cycles = 4;
@@ -6350,7 +6356,13 @@ static void access32(RAnalOp *op, csh handle, cs_insn *insn) {
 	switch (insn->id) {
 	case ARM_INS_BX:
 	case ARM_INS_BXJ:
+#if CS_API_MAJOR > 4
+	case ARM_INS_BXNS:
+#endif
 	case ARM_INS_BLX:
+#if CS_API_MAJOR > 4
+	case ARM_INS_BLXNS:
+#endif
 		if (arm->op_count && arm->operands[0].type == ARM_OP_REG
 				&& arm->operands[0].reg > ARM_REG_INVALID && arm->operands[0].reg < ARM_REG_ENDING) {
 			perms[arm->operands[0].reg] |= R_PERM_R;
