@@ -4662,7 +4662,7 @@ static int opinvlpg(RArchSession *a, ut8 *data, const Opcode *op) {
 
 // lfs, lgs and lss: reg, far pointer in memory
 static int oplseg(RArchSession *a, ut8 *data, const Opcode *op) {
-	if (op->operands_count != 2 || !(op->operands[1].type & OT_MEMORY) || (op->operands[0].type & OT_QWORD)) {
+	if (op->operands_count != 2 || !(op->operands[1].type & OT_MEMORY)) {
 		return -1;
 	}
 	const char *m = op->mnemonic;
@@ -4672,11 +4672,17 @@ static int oplseg(RArchSession *a, ut8 *data, const Opcode *op) {
 
 // lar and lsl: reg, r/m
 static int oplar_lsl(RArchSession *a, ut8 *data, const Opcode *op) {
-	if (op->operands_count != 2 || (op->operands[0].type & (OT_BYTE | OT_QWORD))) {
+	if (op->operands_count != 2 || (op->operands[0].type & OT_BYTE)) {
 		return -1;
 	}
 	Operand src = op->operands[1];
-	if (src.type & OT_MEMORY) {
+	if (!(src.type & OT_MEMORY)) {
+		// the selector is 16 bits: a word or dword register source, with any destination width
+		if (!(src.type & (OT_WORD | OT_DWORD))) {
+			return -1;
+		}
+		src.type = (src.type & ~ALL_SIZE) | (op->operands[0].type & ALL_SIZE);
+	} else {
 		// the memory operand is always a 16-bit selector, whatever the destination width
 		if (src.dest_size && src.dest_size != OT_WORD) {
 			return -1;
@@ -4696,7 +4702,16 @@ static int opadcx_adox(RArchSession *a, ut8 *data, const Opcode *op) {
 	if (n < 0) {
 		return -1;
 	}
-	data[0] = !strcmp (op->mnemonic, "adcx")? 0x66: 0xf3;
+	const bool adcx = !strcmp (op->mnemonic, "adcx");
+	if (adcx) {
+		// the mandatory 66 also is the operand size prefix 16-bit mode would add: keep one
+		const int k = (tmp[0] == 0x67)? 1: 0;
+		if (tmp[k] == 0x66) {
+			memmove (tmp + k, tmp + k + 1, n - k - 1);
+			n--;
+		}
+	}
+	data[0] = adcx? 0x66: 0xf3;
 	memcpy (data + 1, tmp, n);
 	return n + 1;
 }
