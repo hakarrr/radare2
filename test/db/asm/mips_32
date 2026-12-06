@@ -74,3 +74,8 @@ a "mfc0 t0, s0, 1" 01800840
 a "mtc0 t0, s0, 7" 07808840
 a "mfc0 t0, s0" 00800840
 a "lw t0, ( sp )" 0000a88f
+a "teq t0, t1, 5" 74010901
+a "sync 4" 0f010000
+a "syscall 0x2401" 4c000900
+a "div zero, t0, t1" 1a000901
+a "divu zero, t0, t1" 1b000901

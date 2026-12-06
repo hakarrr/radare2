@@ -260,7 +260,44 @@ static int getreg(const char *p) {
 	return -1;
 }
 
-R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out) {
+// words in the string, mnemonic included
+static int count_words(const char *s) {
+	int n = 0;
+	while (*s) {
+		s = r_str_trim_head_ro (s);
+		if (!*s) {
+			break;
+		}
+		n++;
+		while (*s && !isspace ((ut8)*s)) {
+			s++;
+		}
+	}
+	return n;
+}
+
+// instructions that only exist in the 64-bit ISAs
+static bool is_mips64_only(const char *name) {
+	static const char *const only64[] = {
+		"lwu", "ld", "sd", "ldl", "ldr", "sdl", "sdr", "lld", "scd", "daddi", "daddiu",
+		"dadd", "daddu", "dsub", "dsubu", "dsll", "dsrl", "dsra", "dsll32", "dsrl32",
+		"dsra32", "dsllv", "dsrlv", "dsrav", "dmult", "dmultu", "ddiv", "ddivu",
+		"dmfc1", "dmtc1", NULL
+	};
+	int i;
+	for (i = 0; only64[i]; i++) {
+		if (!strcmp (only64[i], name)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static bool is_div(const char *name) {
+	return !strcmp (name, "div") || !strcmp (name, "divu") || !strcmp (name, "ddiv") || !strcmp (name, "ddivu");
+}
+
+R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out, bool is64) {
 	int i, hasp;
 	char w0[32], w1[32], w2[32], w3[32];
 	char *s = strdup (str);
@@ -295,19 +332,24 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out) {
 	if (*w0) {
 		for (i = 0; ops[i].name; i++) {
 			if (!strcmp (ops[i].name, w0)) {
-				switch (ops[i].args) {
-				case 3: sscanf (s, "%31s %31s %31s %31s", w0, w1, w2, w3); break;
-				case -3: sscanf (s, "%31s %31s %31s %31s", w0, w1, w2, w3); break;
-				case 2: sscanf (s, "%31s %31s %31s", w0, w1, w2); break;
-				case -2: sscanf (s, "%31s %31s %31s", w0, w1, w2); break;
-				case 1: sscanf (s, "%31s %31s", w0, w1); break;
-				case -1: sscanf (s, "%31s %31s", w0, w1); break;
-				case 0: sscanf (s, "%31s", w0); break;
+				if (!is64 && is_mips64_only (ops[i].name)) {
+					free (s);
+					return -1;
 				}
-				if (ops[i].type == 'M' || !strcmp (ops[i].name, "ddiv") || !strcmp (ops[i].name, "ddivu")) {
-					// optional third operand: cop0 select, or the leading zero of ddiv
-					sscanf (s, "%31s %31s %31s %31s", w0, w1, w2, w3);
+				// operand count: exactly what the entry takes, plus the optional forms
+				const int words = count_words (s) - 1;
+				const int want = abs (ops[i].args);
+				const char *nm = ops[i].name;
+				const bool trap = ops[i].type == 'R' && ops[i].args == 2 && ops[i].n >= 48 && ops[i].n <= 54;
+				const bool optional = (ops[i].type == 'M' && ops[i].n == 16) || trap || is_div (nm);
+				const bool code = ops[i].type == 'R' && ops[i].args == 0 && ops[i].n != 0
+					&& (!strcmp (nm, "sync") || !strcmp (nm, "syscall") || !strcmp (nm, "break"));
+				const bool shortcut = hasp && ops[i].args == 3 && ops[i].type == 'I' && words == 2;
+				if (words != want && !shortcut && !(optional && words == want + 1) && !(code && words == 1)) {
+					free (s);
+					return -1;
 				}
+				sscanf (s, "%31s %31s %31s %31s", w0, w1, w2, w3);
 				if (hasp && ops[i].args == 3 && ops[i].type == 'I' && !*w3) {
 					// lw t0, (sp) means a zero offset, but only for a whole "(base)" memory operand
 					const char *last = strrchr (str, ',');
@@ -352,8 +394,19 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out) {
 						}
 						break;
 					case 2:
-						if (*w3 && (!strcmp (ops[i].name, "ddiv") || !strcmp (ops[i].name, "ddivu"))) {
-							// ddiv zero, rs, rt is what the disassembler prints
+						if (trap && *w3) {
+							// teq rs, rt, code: a 10-bit code in the rd and sa fields
+							const int c = getreg (w3);
+							if (c < 0 || c > 0x3ff) {
+								invalid = true;
+								break;
+							}
+							rs = getreg (w1);
+							rt = getreg (w2);
+							rd = c >> 5;
+							sa = c & 31;
+						} else if (*w3 && is_div (ops[i].name)) {
+							// div zero, rs, rt is what the disassembler prints
 							if (getreg (w1) != 0) {
 								invalid = true;
 								break;
@@ -381,6 +434,27 @@ R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out) {
 						break;
 					case 0:
 						fn = ops[i].n;
+						if (*w1) {
+							const int c = getreg (w1);
+							if (!strcmp (ops[i].name, "sync")) {
+								// sync stype
+								if (c < 0 || c > 31) {
+									invalid = true;
+									break;
+								}
+								sa = c;
+							} else {
+								// syscall and break: a 20-bit code over rs, rt, rd and sa
+								if (c < 0 || c > 0xfffff) {
+									invalid = true;
+									break;
+								}
+								rs = c >> 15;
+								rt = (c >> 10) & 31;
+								rd = (c >> 5) & 31;
+								sa = c & 31;
+							}
+						}
 						break;
 					default:
 						invalid = true;

@@ -1590,3 +1590,29 @@ EXPECT=<<EOF
 1
 EOF
 RUN
+
+NAME=rasm2 mips operand counts and 64-bit gating
+FILE=--
+CMDS=<<EOF
+!!rasm2 -a mips -b 32 'teq a0, a1, 1024' 2>&1 | grep -c ERROR
+!!rasm2 -a mips -b 32 'sync 32' 2>&1 | grep -c ERROR
+!!rasm2 -a mips -b 32 'div a0, a1, a2' 2>&1 | grep -c ERROR
+!!rasm2 -a mips -b 32 'add t0, t1, t2, t3' 2>&1 | grep -c ERROR
+!!rasm2 -a mips -b 32 'nop 1' 2>&1 | grep -c ERROR
+!!rasm2 -a mips -b 32 'mfc1 t0, f1, 1' 2>&1 | grep -c ERROR
+!!rasm2 -a mips -b 32 'daddiu a0, a1, 5' 2>&1 | grep -c ERROR
+!!rasm2 -a mips -b 32 'ld t0, 8(sp)' 2>&1 | grep -c ERROR
+!!rasm2 -a mips -b 64 'daddiu a0, a1, 5'
+EOF
+EXPECT=<<EOF
+1
+1
+1
+1
+1
+1
+1
+1
+0500a464
+EOF
+RUN

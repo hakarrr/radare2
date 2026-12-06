@@ -6,7 +6,7 @@
 #include <capstone/capstone.h>
 #include <capstone/mips.h>
 
-R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out);
+R_IPI int mips_assemble(const char *str, ut64 pc, ut8 *out, bool is64);
 
 // https://www.mrc.uidaho.edu/mrc/people/jff/digital/MIPSir.html
 
@@ -1841,7 +1841,12 @@ static bool encode(RArchSession *as, RAnalOp *op, RArchEncodeMask mask) {
 		return true;
 	}
 	ut8 buf[4] = {0};
-	if (mips_assemble (op->mnemonic, op->addr, buf) < 1) {
+	// the 64-bit instructions need a 64-bit ISA: 64-bit mode or one of the mips3+ cpus
+	const char *cpu = as->config->cpu;
+	const bool is64 = as->config->bits == 64 || (R_STR_ISNOTEMPTY (cpu) && (!strcmp (cpu, "v3")
+		|| !strcmp (cpu, "mips3") || !strcmp (cpu, "mips4") || !strcmp (cpu, "mips5")
+		|| !strcmp (cpu, "mips64") || !strcmp (cpu, "mips64r2")));
+	if (mips_assemble (op->mnemonic, op->addr, buf, is64) < 1) {
 		return false;
 	}
 	if (R_ARCH_CONFIG_IS_BIG_ENDIAN (as->config)) {
