@@ -696,9 +696,14 @@ static int anal_pic_midrange_op(RArchSession *as, RAnalOp *op, ut64 addr, const 
 	return op->size;
 }
 
+static st16 pic18_noff(ut16 b) {
+	st16 n = b & 0x7ff;
+	return (n & 0x400) ? n | 0xf800 : n;
+}
+
 static void pic18_cond_branch(RAnalOp *op, ut64 addr, const ut8 *buf, char *flag) {
 	op->type = R_ANAL_OP_TYPE_CJMP;
-	op->jump = addr + 2 + 2 * (r_read_le16 (buf) & 0xff);
+	op->jump = addr + 2 + 2 * (st8)(r_read_le16 (buf) & 0xff);
 	op->fail = addr + op->size;
 	op->cycles = 2;
 	r_strbuf_setf (&op->esil, "%s,?,{,0x%" PFMT64x ",pc,=,}", flag, op->jump);
@@ -729,11 +734,13 @@ static int anal_pic_pic18_op(RArchSession *as, RAnalOp *op, ut64 addr, const ut8
 	switch (b >> 11) { //NEX_T
 	case 0x1b: //rcall
 		op->type = R_ANAL_OP_TYPE_CALL;
+		op->jump = addr + 2 + 2 * pic18_noff (b);
+		op->fail = addr + op->size;
 		return op->size;
 	case 0x1a: //bra
 		op->type = R_ANAL_OP_TYPE_JMP;
 		op->cycles = 2;
-		op->jump = addr + 2 + 2 * (b & 0x7ff);
+		op->jump = addr + 2 + 2 * pic18_noff (b);
 		r_strbuf_setf (&op->esil, "0x%" PFMT64x ",pc,=", op->jump);
 		return op->size;
 	}
