@@ -336,10 +336,14 @@ INST_HANDLER (MOVF) {
 }
 
 INST_HANDLER (SWAPF) {
-	ef ("4," PIC_MIDRANGE_ESIL_BSR_ADDR ",[1],>>,0x0f,&,", args->f);
-	ef ("4," PIC_MIDRANGE_ESIL_BSR_ADDR ",[1],<<,0xf0,&,", args->f);
+	ef ("4," PIC_MIDRANGE_ESIL_FVAL ",>>,0x0f,&,", args->f);
+	ef ("4," PIC_MIDRANGE_ESIL_FVAL ",<<,0xf0,&,", args->f);
 	e ("|,");
-	ef (PIC_MIDRANGE_ESIL_BSR_ADDR ",=[1],", args->f);
+	if (args->d) {
+		ef (PIC_MIDRANGE_ESIL_BSR_ADDR ",=[1],", args->f);
+	} else {
+		e ("wreg,=,");
+	}
 }
 
 INST_HANDLER (LSLF) {
@@ -381,30 +385,24 @@ INST_HANDLER (ASRF) {
 
 INST_HANDLER (RRF) {
 	op->type = R_ANAL_OP_TYPE_ROR;
-	ef ("1," PIC_MIDRANGE_ESIL_BSR_ADDR ",[1],&,", args->f);
+	ef ("1," PIC_MIDRANGE_ESIL_FVAL ",&,", args->f);
+	ef ("7,c,<<,1," PIC_MIDRANGE_ESIL_FVAL ",>>,|,", args->f);
 	if (args->d) {
-		ef ("1," PIC_MIDRANGE_ESIL_BSR_ADDR ",>>=[1],"
-		    "c," PIC_MIDRANGE_ESIL_BSR_ADDR ",|=[1],",
-		    args->f, args->f);
+		ef (PIC_MIDRANGE_ESIL_BSR_ADDR ",=[1],", args->f);
 	} else {
-		ef ("1," PIC_MIDRANGE_ESIL_BSR_ADDR ",[1],>>,wreg,=,"
-		    "c,wreg,|=[1],",
-		    args->f);
+		e ("wreg,=,");
 	}
 	e ("c,=,");
 }
 
 INST_HANDLER (RLF) {
 	op->type = R_ANAL_OP_TYPE_ROL;
-	ef ("7," PIC_MIDRANGE_ESIL_BSR_ADDR ",[1],>>,", args->f);
+	ef ("7," PIC_MIDRANGE_ESIL_FVAL ",>>,", args->f);
+	ef ("1," PIC_MIDRANGE_ESIL_FVAL ",<<,0xff,&,c,|,", args->f);
 	if (args->d) {
-		ef ("1," PIC_MIDRANGE_ESIL_BSR_ADDR ",<<=[1],"
-		    "c," PIC_MIDRANGE_ESIL_BSR_ADDR ",|=[1],",
-		    args->f, args->f);
+		ef (PIC_MIDRANGE_ESIL_BSR_ADDR ",=[1],", args->f);
 	} else {
-		ef ("1," PIC_MIDRANGE_ESIL_BSR_ADDR ",[1],<<,wreg,=,"
-		    "c,wreg,|=[1],",
-		    args->f);
+		e ("wreg,=,");
 	}
 	e ("c,=,");
 }
@@ -413,7 +411,7 @@ INST_HANDLER (COMF) {
 	if (args->d) {
 		ef ("0xff," PIC_MIDRANGE_ESIL_BSR_ADDR ",^=[1],", args->f);
 	} else {
-		ef ("0xff," PIC_MIDRANGE_ESIL_BSR_ADDR ",^,wreg,=,", args->f);
+		ef ("0xff," PIC_MIDRANGE_ESIL_FVAL ",^,wreg,=,", args->f);
 	}
 	e ("$z,z,:=,");
 }

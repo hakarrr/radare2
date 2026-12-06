@@ -1,0 +1,62 @@
+NAME=pic midrange rotate swapf comf destination and carry
+FILE=malloc://0x20000
+CMDS=<<EOF
+e asm.arch=pic
+e asm.cpu=midrange
+e asm.bits=8
+aei
+aeim
+aer _sram=0x10000
+aer bsr=0
+wx a00c @ 0
+wx 03 @ 0x10020
+aer pc=0
+aer wreg=0
+aer status=1
+aes
+?v wreg
+?v status
+p8 1 @ 0x10020
+wx 200d @ 0
+wx 81 @ 0x10020
+aer pc=0
+aer wreg=0x55
+aer status=0
+aes
+?v wreg
+?v status
+p8 1 @ 0x10020
+wx 200e @ 0
+wx 1a @ 0x10020
+aer pc=0
+aer wreg=0x55
+aer status=0
+aes
+?v wreg
+?v status
+p8 1 @ 0x10020
+wx 2009 @ 0
+wx 10 @ 0x10020
+aer pc=0
+aer wreg=0x55
+aer status=0
+aes
+?v wreg
+?v status
+p8 1 @ 0x10020
+EOF
+EXPECT=<<EOF
+0x0
+0x1
+81
+0x2
+0x1
+81
+0xa1
+0x0
+1a
+0xef
+0x0
+10
+EOF
+RUN
