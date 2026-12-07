@@ -1,0 +1,25 @@
+NAME=i4004 isz branch target and fall-through edges
+FILE=malloc://8192
+ARGS=-a i4004
+CMDS=<<EOF
+wx 7042 @ 0x1000
+wx 1034 @ 0x1002
+wx c0 @ 0x1004
+ao 1 @ 0x1000~^type:
+ao 1 @ 0x1000~^jump:
+ao 1 @ 0x1000~^fail:
+ao 1 @ 0x1002~^type:
+ao 1 @ 0x1002~^jump:
+ao 1 @ 0x1002~^fail:
+ao 1 @ 0x1004~^type:
+EOF
+EXPECT=<<EOF
+type: cjmp
+jump: 0x00001042
+fail: 0x00001002
+type: cjmp
+jump: 0x00001034
+fail: 0x00001004
+type: ret
+EOF
+RUN
